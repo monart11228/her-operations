@@ -1,0 +1,34 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getCollection } from 'astro:content';
+const courses = (await getCollection('courses')).sort((a, b) => a.data.order - b.data.order);
+const active = courses.filter((c) => c.data.active);
+const past = courses.filter((c) => !c.data.active);
+---
+<Base title="Courses">
+  <p class="eyebrow">Courses</p>
+  <h1>Course hubs</h1>
+  <p class="lede">Each hub collects the weekly topics, the news cases we discuss, and the tools you'll use in that course.</p>
+  <h2>Current</h2>
+  <div class="grid">
+    {active.map((c) => (
+      <a class="card" href={`/courses/${c.data.code.toLowerCase()}/`}>
+        <span class="code">{c.data.code}{c.data.term && ` · ${c.data.term}`}</span>
+        <h3>{c.data.title}</h3>
+        <p>{c.data.summary}</p>
+      </a>
+    ))}
+  </div>
+  {past.length > 0 && (<>
+    <h2>Other courses</h2>
+    <div class="grid">
+      {past.map((c) => (
+        <a class="card" href={`/courses/${c.data.code.toLowerCase()}/`}>
+          <span class="code">{c.data.code}</span>
+          <h3>{c.data.title}</h3>
+          <p>{c.data.summary}</p>
+        </a>
+      ))}
+    </div>
+  </>)}
+</Base>

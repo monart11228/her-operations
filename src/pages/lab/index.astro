@@ -1,0 +1,20 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getCollection } from 'astro:content';
+const tools = (await getCollection('lab')).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+---
+<Base title="Lab">
+  <p class="eyebrow">Lab</p>
+  <h1>Tools, simulations &amp; experiments</h1>
+  <p class="lede">Interactive pieces for exploring operations concepts — change the inputs, watch the system respond.</p>
+  <div class="grid" style="margin-top:2rem">
+    {tools.map((t) => (
+      <a class="card" href={t.data.url}>
+        <span class="code">{t.data.kind}</span>
+        <h3>{t.data.title}</h3>
+        <p>{t.data.summary}</p>
+        <div class="tags">{t.data.courses.map((c) => <span class="tag course">{c.toUpperCase()}</span>)}</div>
+      </a>
+    ))}
+  </div>
+</Base>

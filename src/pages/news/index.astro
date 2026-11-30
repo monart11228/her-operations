@@ -1,0 +1,23 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getCollection } from 'astro:content';
+const posts = (await getCollection('news', (p) => !p.data.draft)).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+---
+<Base title="OM in the News">
+  <p class="eyebrow">Weekly commentary</p>
+  <h1>OM in the News</h1>
+  <p class="lede">Each week, a current story read through an operations lens — what happened, which concept explains it, and a question to bring to class.</p>
+  <ul class="post-list" style="margin-top:2rem">
+    {posts.map((p) => (
+      <li>
+        <a class="title" href={`/news/${p.id}/`}>{p.data.title}</a>
+        <div class="meta">{fmt(p.data.date)}{p.data.source && ` · via ${p.data.source.name}`}</div>
+        <div class="tags">
+          {p.data.courses.map((c) => <a class="tag course" href={`/courses/${c}/`}>{c.toUpperCase()}</a>)}
+          {p.data.topics.map((t) => <span class="tag">{t}</span>)}
+        </div>
+      </li>
+    ))}
+  </ul>
+</Base>

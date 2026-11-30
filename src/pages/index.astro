@@ -1,0 +1,53 @@
+---
+import Base from '../layouts/Base.astro';
+import { getCollection } from 'astro:content';
+
+const courses = (await getCollection('courses', (c) => c.data.active)).sort((a, b) => a.data.order - b.data.order);
+const news = (await getCollection('news', (p) => !p.data.draft)).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf()).slice(0, 4);
+const lab = (await getCollection('lab')).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf()).slice(0, 3);
+const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+---
+<Base>
+  <section class="hero">
+    <p class="eyebrow">Operations management, in the real world</p>
+    <h1>How work actually gets done — and how to make it better.</h1>
+    <p class="lede">Course hubs, weekly commentary on operations in the news, and hands-on tools for students in Prof. Jalili's classes.</p>
+    <div class="flow" aria-hidden="true"><span>Read the news</span><b>→</b><span>Connect the concept</span><b>→</b><span>Try the tool</span><b>→</b><span>Discuss in class</span></div>
+  </section>
+
+  <div class="section-head"><h2>Your courses</h2><a href="/courses/">All courses →</a></div>
+  <div class="grid">
+    {courses.map((c) => (
+      <a class="card" href={`/courses/${c.data.code.toLowerCase()}/`}>
+        <span class="code">{c.data.code}{c.data.term && ` · ${c.data.term}`}</span>
+        <h3>{c.data.title}</h3>
+        <p>{c.data.summary}</p>
+      </a>
+    ))}
+  </div>
+
+  <div class="section-head"><h2>OM in the News</h2><a href="/news/">All posts →</a></div>
+  <ul class="post-list">
+    {news.map((p) => (
+      <li>
+        <a class="title" href={`/news/${p.id}/`}>{p.data.title}</a>
+        <div class="meta">{fmt(p.data.date)}{p.data.source && ` · via ${p.data.source.name}`}</div>
+        <div class="tags">
+          {p.data.courses.map((c) => <a class="tag course" href={`/courses/${c}/`}>{c.toUpperCase()}</a>)}
+          {p.data.topics.map((t) => <span class="tag">{t}</span>)}
+        </div>
+      </li>
+    ))}
+  </ul>
+
+  <div class="section-head"><h2>From the Lab</h2><a href="/lab/">All tools →</a></div>
+  <div class="grid">
+    {lab.map((t) => (
+      <a class="card" href={t.data.url}>
+        <span class="code">{t.data.kind}</span>
+        <h3>{t.data.title}</h3>
+        <p>{t.data.summary}</p>
+      </a>
+    ))}
+  </div>
+</Base>

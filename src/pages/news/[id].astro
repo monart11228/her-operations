@@ -1,0 +1,28 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getCollection, render } from 'astro:content';
+export async function getStaticPaths() {
+  const posts = await getCollection('news', (p) => !p.data.draft);
+  return posts.map((post) => ({ params: { id: post.id }, props: { post } }));
+}
+const { post } = Astro.props;
+const { Content } = await render(post);
+const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+---
+<Base title={post.data.title}>
+  <article class="prose">
+    <p class="eyebrow">OM in the News · {fmt(post.data.date)}</p>
+    <h1>{post.data.title}</h1>
+    <div class="tags" style="margin-bottom:1.5rem">
+      {post.data.courses.map((c) => <a class="tag course" href={`/courses/${c}/`}>{c.toUpperCase()}{post.data.week && ` · Week ${post.data.week}`}</a>)}
+      {post.data.topics.map((t) => <span class="tag">{t}</span>)}
+    </div>
+    <Content />
+    {post.data.source && (
+      <p class="meta">Source: <a href={post.data.source.url} rel="noopener">{post.data.source.name}</a></p>
+    )}
+    {post.data.question && (
+      <div class="callout"><strong>Bring to class</strong>{post.data.question}</div>
+    )}
+  </article>
+</Base>

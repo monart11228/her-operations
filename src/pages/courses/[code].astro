@@ -1,0 +1,62 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getCollection, render } from 'astro:content';
+
+export async function getStaticPaths() {
+  const courses = await getCollection('courses');
+  return courses.map((course) => ({ params: { code: course.data.code.toLowerCase() }, props: { course } }));
+}
+const { course } = Astro.props;
+const code = course.data.code.toLowerCase();
+const { Content } = await render(course);
+const news = (await getCollection('news', (p) => !p.data.draft && p.data.courses.includes(code)))
+  .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+const tools = await getCollection('lab', (t) => t.data.courses.includes(code));
+const byWeek = (w: number) => news.filter((p) => p.data.week === w);
+const fmt = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+---
+<Base title={`${course.data.code}: ${course.data.title}`} description={course.data.summary}>
+  <p class="eyebrow">{course.data.code}{course.data.term && ` · ${course.data.term}`}</p>
+  <h1>{course.data.title}</h1>
+  <p class="lede">{course.data.summary}</p>
+
+  <div class="prose"><Content /></div>
+
+  {course.data.weeks.length > 0 && (<>
+    <h2>Week by week</h2>
+    <table class="schedule">
+      <thead><tr><th>Week</th><th>Topic &amp; news cases</th></tr></thead>
+      <tbody>
+        {course.data.weeks.map((w) => (
+          <tr>
+            <td class="wk">{w.week}</td>
+            <td>
+              {w.topic}
+              {byWeek(w.week).length > 0 && (
+                <ul>{byWeek(w.week).map((p) => <li><a href={`/news/${p.id}/`}>{p.data.title}</a></li>)}</ul>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </>)}
+
+  {tools.length > 0 && (<>
+    <h2>Tools for this course</h2>
+    <div class="grid">
+      {tools.map((t) => (
+        <a class="card" href={t.data.url}><span class="code">{t.data.kind}</span><h3>{t.data.title}</h3><p>{t.data.summary}</p></a>
+      ))}
+    </div>
+  </>)}
+
+  {news.length > 0 && (<>
+    <h2>All news cases for {course.data.code}</h2>
+    <ul class="post-list">
+      {news.map((p) => (
+        <li><a class="title" href={`/news/${p.id}/`}>{p.data.title}</a><div class="meta">{fmt(p.data.date)}{p.data.week && ` · Week ${p.data.week}`}</div></li>
+      ))}
+    </ul>
+  </>)}
+</Base>

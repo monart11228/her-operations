@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Waiting-Line Calculator · Her Operations</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<style>
+  :root { --ink:#16213a; --soft:#3c4760; --muted:#6b7489; --paper:#fbf9f5; --line:#e4e0d8; --accent:#c2571a; --teal:#1f6f78; --teal-soft:#dff0f1; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--paper); color:var(--ink); line-height:1.5; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+  a.back { color: var(--teal); font-size: .9rem; text-decoration: none; }
+  h1 { font-family: Georgia, serif; font-size: 2rem; margin: .75rem 0 .25rem; }
+  .lede { color: var(--soft); margin: 0 0 1.5rem; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:10px; padding:1.25rem; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr)); gap:1rem; }
+  label { display:block; font-weight:600; font-size:.9rem; margin-bottom:.25rem; }
+  .row { margin-bottom: 1rem; }
+  .row .val { float:right; color: var(--accent); font-weight:700; }
+  input[type=range] { width:100%; accent-color: var(--accent); }
+  .hint { font-size:.8rem; color: var(--muted); }
+  .metrics { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap:.75rem; margin-top:1rem; }
+  .m { background: var(--paper); border:1px solid var(--line); border-radius:8px; padding:.75rem; }
+  .m .k { font-size:.75rem; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  .m .v { font-size:1.5rem; font-weight:700; }
+  .warn { background:#fde8e0; border:1px solid #e9a98a; color:#8a3510; border-radius:8px; padding:.75rem 1rem; margin-top:1rem; display:none; }
+  .callout { background: var(--teal-soft); border-radius:8px; padding:1rem; margin-top:1.25rem; font-size:.95rem; }
+  canvas { width:100%; height:240px; display:block; margin-top:.5rem; }
+  h2 { font-family: Georgia, serif; font-size: 1.25rem; margin: 1.75rem 0 .5rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/lab/">← Back to the Lab</a>
+  <h1>Waiting-Line Calculator</h1>
+  <p class="lede">A multi-server queue (M/M/c). Move the sliders and watch what happens to waiting time as the servers get busier.</p>
+
+  <div class="panel">
+    <div class="grid">
+      <div>
+        <div class="row"><label for="lam">Arrival rate (customers per hour) <span class="val" id="lamV"></span></label>
+          <input id="lam" type="range" min="1" max="120" step="1" value="40" /></div>
+        <div class="row"><label for="svc">Average service time (minutes) <span class="val" id="svcV"></span></label>
+          <input id="svc" type="range" min="0.5" max="30" step="0.5" value="4" /></div>
+        <div class="row"><label for="c">Number of servers <span class="val" id="cV"></span></label>
+          <input id="c" type="range" min="1" max="20" step="1" value="3" /></div>
+        <p class="hint">Assumes random (Poisson) arrivals, random (exponential) service times, and one shared line.</p>
+      </div>
+      <div>
+        <div class="metrics">
+          <div class="m"><div class="k">Utilization</div><div class="v" id="rho">–</div></div>
+          <div class="m"><div class="k">Chance of waiting</div><div class="v" id="pw">–</div></div>
+          <div class="m"><div class="k">Avg wait in line</div><div class="v" id="wq">–</div></div>
+          <div class="m"><div class="k">Avg # in line</div><div class="v" id="lq">–</div></div>
+        </div>
+        <div class="warn" id="warn">The system is overloaded: customers arrive faster than the servers can handle them, so the line grows without limit. Add a server or speed up service.</div>
+      </div>
+    </div>
+    <h2>Wait time vs. utilization</h2>
+    <p class="hint">Average wait (minutes) as the arrival rate rises, with the current number of servers and service time held fixed. The dot marks where you are now.</p>
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="callout"><strong>Think about it:</strong> Why does the wait time curve shoot up as utilization nears 100%? What does that mean for a manager who wants to run the servers "efficiently" at 95% busy?</div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const lamEl = $('lam'), svcEl = $('svc'), cEl = $('c');
+
+  // Erlang C: probability an arrival has to wait
+  function erlangC(c, a) { // a = offered load = lambda/mu
+    let term = 1, sum = 1;
+    for (let k = 1; k < c; k++) { term *= a / k; sum += term; }
+    const last = term * a / c;          // a^c / c!
+    const rho = a / c;
+    const top = last / (1 - rho);
+    return top / (sum + top);
+  }
+  function metrics(lam, svcMin, c) {
+    const mu = 60 / svcMin;             // services per hour per server
+    const a = lam / mu, rho = a / c;
+    if (rho >= 1) return { rho, stable: false };
+    const pw = erlangC(c, a);
+    const lq = pw * rho / (1 - rho);
+    const wqMin = (lq / lam) * 60;      // Little's Law
+    return { rho, pw, lq, wqMin, stable: true };
+  }
+
+  function draw(lamNow, svc, c) {
+    const cv = $('chart'), dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+    const pad = { l: 44, r: 28, t: 10, b: 30 };
+    const cap = c * 60 / svc;           // max throughput / hr
+    const pts = [];
+    for (let i = 1; i <= 200; i++) {
+      const lam = cap * 0.98 * i / 200;
+      const m = metrics(lam, svc, c);
+      pts.push([m.rho, m.wqMin]);
+    }
+    const now = metrics(lamNow, svc, c);
+    const yMax = Math.max(5, Math.min(pts[pts.length - 1][1], Math.max(now.stable ? now.wqMin * 3 : 0, 20), 240));
+    const x = (r) => pad.l + r * (W - pad.l - pad.r);
+    const y = (v) => H - pad.b - Math.min(v, yMax) / yMax * (H - pad.t - pad.b);
+    g.strokeStyle = '#e4e0d8'; g.fillStyle = '#6b7489'; g.font = '11px system-ui'; g.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const v = yMax * i / 4, yy = y(v);
+      g.beginPath(); g.moveTo(pad.l, yy); g.lineTo(W - pad.r, yy); g.stroke();
+      g.fillText(v.toFixed(v < 10 ? 1 : 0), 6, yy + 4);
+    }
+    for (let i = 0; i <= 5; i++) { const r = i / 5; g.fillText(Math.round(r * 100) + '%', x(r) - 10, H - 10); }
+    g.strokeStyle = '#1f6f78'; g.lineWidth = 2.5; g.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const [r, v] = pts[i];
+      if (v > yMax) { // clip at the top edge instead of drawing a flat line
+        const [r0, v0] = pts[i - 1] || [r, v];
+        const rr = r0 + (r - r0) * (yMax - v0) / (v - v0 || 1);
+        g.lineTo(x(rr), y(yMax)); break;
+      }
+      i ? g.lineTo(x(r), y(v)) : g.moveTo(x(r), y(v));
+    }
+    g.stroke();
+    if (now.stable) {
+      g.fillStyle = '#c2571a'; g.beginPath(); g.arc(x(now.rho), y(now.wqMin), 6, 0, Math.PI * 2); g.fill();
+    }
+  }
+
+  function update() {
+    const lam = +lamEl.value, svc = +svcEl.value, c = +cEl.value;
+    $('lamV').textContent = lam; $('svcV').textContent = svc; $('cV').textContent = c;
+    const m = metrics(lam, svc, c);
+    $('rho').textContent = (m.rho * 100).toFixed(0) + '%';
+    if (m.stable) {
+      $('pw').textContent = (m.pw * 100).toFixed(0) + '%';
+      $('wq').textContent = m.wqMin < 1 ? (m.wqMin * 60).toFixed(0) + ' sec' : m.wqMin.toFixed(1) + ' min';
+      $('lq').textContent = m.lq.toFixed(1);
+      $('warn').style.display = 'none';
+    } else {
+      $('pw').textContent = $('wq').textContent = $('lq').textContent = '∞';
+      $('warn').style.display = 'block';
+    }
+    draw(lam, svc, c);
+  }
+  [lamEl, svcEl, cEl].forEach((el) => el.addEventListener('input', update));
+  window.addEventListener('resize', update);
+  update();
+})();
+</script>
+</body>
+</html>
